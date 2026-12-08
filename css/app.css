@@ -178,6 +178,11 @@ button.yo img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover
 #dibujos .tarjeta { background: var(--yo, #fff); }
 #categorias header, #dibujos header { margin-bottom: 4px; }
 @media (orientation: landscape) {
+  /* De 5 tarjetas en adelante (con "+"): 2 filas de 3 que caben bajo el logo. */
+  .tarjetas:has(> :nth-child(5)) {
+    --t: clamp(64px, min(calc((100dvh - 150px) / 2), calc((100vw - 120px) / 3)), 200px);
+    gap: 8px clamp(10px, 3vmin, 24px);
+  }
   /* El botón del niño va en la esquina y la rejilla usa todo el alto. */
   #categorias header, #dibujos header { position: absolute; margin: 0; }
   #dibujos .rejilla { --cols: 3; --filas: 2; }

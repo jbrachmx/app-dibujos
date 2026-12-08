@@ -20,40 +20,65 @@ for (const ev of ['contextmenu', 'gesturestart', 'dblclick']) {
 }
 
 // ---------- Navegación ----------
+// Las pantallas se muestran de una en una (cola): un doble toque, el gesto
+// atrás o eventos repetidos no dejan una pantalla a medias.
 let mostrado = null;     // clave de lo que está en pantalla
-let turno = 0;           // descarta renders viejos si llega otro
+let cola = Promise.resolve(), enCola = false;
+let navegando = false;   // ignora toques de navegación hasta que termine la anterior
 
 const padre = (r) => (
   r.vista === 'colorear' ? { vista: 'dibujos', perfil: r.perfil, categoria: r.categoria }
   : r.vista === 'dibujos' ? { vista: 'categorias', perfil: r.perfil }
   : { vista: 'perfiles' });
 
+// Ejecuta un cambio de pantalla pedido por un toque; los toques que llegan
+// mientras tanto se ignoran (así no quedan entradas fantasma en el historial).
+function navegar(fn) {
+  if (navegando) return;
+  navegando = true;
+  try { fn(); } catch (e) { navegando = false; throw e; }
+}
+
 function ir(ruta) {
-  history.pushState({ desde: location.hash }, '', hashRuta(ruta));
-  render();
+  if (hashRuta(ruta) === location.hash) return;
+  navegar(() => {
+    history.pushState({ desde: location.hash }, '', hashRuta(ruta));
+    render();
+  });
 }
 
 // Sube un nivel. Si llegamos desde ahí, es "atrás" del historial (como el gesto de Android).
 function subir() {
-  const arriba = hashRuta(padre(parseRuta(location.hash)));
-  if (history.state?.desde === arriba) history.back();
-  else { history.replaceState(null, '', arriba); render(); }
+  navegar(() => {
+    const arriba = hashRuta(padre(parseRuta(location.hash)));
+    if (history.state?.desde === arriba) history.back();
+    else { history.replaceState(null, '', arriba); render(); }
+  });
 }
 
-async function render() {
-  const yo = ++turno;
+function render() {
+  if (!enCola) {
+    enCola = true;
+    cola = cola.then(() => { enCola = false; return mostrar(); })
+      .catch(e => console.error(e))
+      .finally(() => { if (!enCola) navegando = false; });
+  }
+  return cola;
+}
+
+async function mostrar() {
   let ruta = parseRuta(location.hash);
   const nuevo = ruta.vista === 'perfiles' && history.state?.nuevo === true;
   if (hashRuta(ruta) + (nuevo ? '+nuevo' : '') === mostrado) return;
 
-  if (abierto && ruta.vista !== 'colorear') await salirDePintar();
+  if (abierto && ruta.vista !== 'colorear') {
+    mostrado = null;
+    await salirDePintar();
+  }
   const perfiles = await S.listarPerfiles();
-  if (yo !== turno) return;
-
   const perfil = perfiles.find(p => p.id === ruta.perfil);
   if (ruta.vista !== 'perfiles' && !perfil) ruta = { vista: 'perfiles' };
   if (hashRuta(ruta) !== location.hash) history.replaceState(history.state, '', hashRuta(ruta));
-  mostrado = hashRuta(ruta) + (nuevo ? '+nuevo' : '');
 
   if (ruta.vista === 'perfiles') {
     if (nuevo || perfiles.length === 0) {
@@ -69,20 +94,21 @@ async function render() {
     mostrarSeccion('categorias');
   } else if (ruta.vista === 'dibujos') {
     await vDibujos.mostrar(perfil, ruta.categoria);
-    if (yo === turno) mostrarSeccion('dibujos');
+    mostrarSeccion('dibujos');
   } else {
-    await abrirDibujo(perfil, ruta.dibujo, yo);
+    await abrirDibujo(perfil, ruta.dibujo);
   }
+  mostrado = hashRuta(ruta) + (nuevo ? '+nuevo' : '');
 }
 
+// En Chrome, ir atrás/adelante o cambiar el hash dispara popstate.
 window.addEventListener('popstate', render);
-window.addEventListener('hashchange', render);
 
 // ---------- ¿Quién pinta? y nuevo niño ----------
 let porBorrar = null;
 const vPerfiles = pantallaPerfiles($('perfiles'), {
   onAbrir: (p) => ir({ vista: 'categorias', perfil: p.id }),
-  onNuevo: () => { history.pushState({ nuevo: true }, '', '#/'); render(); },
+  onNuevo: () => navegar(() => { history.pushState({ nuevo: true }, '', '#/'); render(); }),
   onBorrar: (p) => {
     porBorrar = p;
     const caja = $('borrar');
@@ -103,16 +129,17 @@ alTocar($('borrar'), '[data-action="confirmar-borrar"]', async () => {
 });
 
 const vNuevo = pantallaNuevo($('nuevo'), {
-  onCancelar: () => { if (history.state?.nuevo) history.back(); },
-  onCrear: async (datos) => {
+  onCancelar: () => { if (history.state?.nuevo) navegar(() => history.back()); },
+  onCrear: (datos) => navegar(async () => {
     try {
       await S.crearPerfil(datos);
     } catch {
+      navegando = false;
       return;
     }
     if (history.state?.nuevo) history.back();
     else { mostrado = null; render(); }
-  },
+  }),
 });
 
 const vCategorias = pantallaCategorias($('categorias'), {
@@ -128,7 +155,9 @@ const vDibujos = pantallaDibujos($('dibujos'), {
 
 // ---------- Colorear ----------
 let abierto = null;      // { perfil, dibujo } que está en el lienzo
-let sucio = false, temporizador = null, version = 0;
+let sucio = false;       // hay trazos sin guardar
+let sinEscribir = false; // hay un guardado comprimido que aún no se escribe
+let temporizador = null, version = 0, enCurso = Promise.resolve();
 
 painter.onChange(() => {
   sucio = true;
@@ -148,21 +177,29 @@ function miniatura() {
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 
-// Guarda el color del dibujo abierto. Al salir de la app no se comprime,
-// para que quede escrito lo antes posible.
-async function guardar(comprimir) {
+// Guarda el color del dibujo abierto. Al salir de la app no se comprime, para
+// que quede escrito lo antes posible; si un guardado comprimido sigue en curso,
+// se escribe de nuevo sin comprimir y el comprimido se descarta (vigente()).
+// Devuelve una promesa que termina cuando todos los guardados en curso terminan.
+function guardar(comprimir) {
   clearTimeout(temporizador);
-  if (!abierto || !sucio) return;
+  if (!abierto || !(sucio || (!comprimir && sinEscribir))) return enCurso;
   sucio = false;
+  sinEscribir = comprimir;
   const { perfil, dibujo } = abierto;
   const yo = ++version;
   const vigente = () => yo === version;
   const c = painter.getColorCanvas();
   const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height);
   const mini = miniatura();
-  await S.guardarColor(perfil, dibujo, pixels, { comprimir, vigente });
-  const png = await mini;
-  if (png && vigente()) await S.guardarMiniatura(perfil, dibujo, png);
+  const este = (async () => {
+    await S.guardarColor(perfil, dibujo, pixels, { comprimir, vigente });
+    if (vigente()) sinEscribir = false;
+    const png = await mini;
+    if (png && vigente()) await S.guardarMiniatura(perfil, dibujo, png);
+  })().catch(e => { console.error(e); if (vigente()) { sucio = true; sinEscribir = false; } });
+  enCurso = Promise.all([enCurso, este]).then(() => {});
+  return enCurso;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardar(false); });
 window.addEventListener('pagehide', () => guardar(false));
@@ -171,19 +208,18 @@ async function salirDePintar() {
   desarmarBorrar();
   await guardar(true);
   abierto = null;
+  sucio = sinEscribir = false;
   delete document.body.dataset.ready;
   await painter.close();
 }
 
-async function abrirDibujo(perfil, id, yo) {
+async function abrirDibujo(perfil, id) {
   delete document.body.dataset.ready;
   if (abierto) await salirDePintar();
-  const guardado = await S.cargarColor(perfil.id, id);
-  if (yo !== turno) return;
+  const guardado = await S.cargarColor(perfil.id, id).catch(() => null);
   await painter.open(DIBUJOS[id], guardado);
-  if (yo !== turno) { await painter.close(); return; }
   abierto = { perfil: perfil.id, dibujo: id };
-  sucio = false;
+  sucio = sinEscribir = false;
   paint.querySelector('[data-action="home"] img').src = avatarUrl(perfil.avatar);
   mostrarSeccion('paint');
   document.body.dataset.ready = id;
