@@ -127,6 +127,14 @@ export function createPainter(container) {
     setColor(c) { color = c; if (tool === 'eraser' || tool === 'rainbow') tool = 'crayon'; },
     setSize(s) { size = s; },
     get tool() { return tool; },
+    // Deja la hoja en blanco; se puede deshacer.
+    clearAll() {
+      if (!drawing) return;
+      active = null;
+      history.push(snapshot());
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      changed();
+    },
     undo() {
       const prev = history.undo();
       if (!prev) return;

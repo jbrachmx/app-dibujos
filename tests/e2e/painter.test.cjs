@@ -6,7 +6,7 @@ const RED = '#e53935', BLUE = '#1e63d6', YELLOW = '#fdd835';
 module.exports = {
   'trazo con el dedo pinta en el lienzo': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
-    await page.tap(`[data-color="${RED}"]`);
+    await page.tap(`[data-base="${RED}"]`);
     await h.stroke(page, [420, 520], [600, 520]);
     const px = await h.colorPixel(page, 510, 520);
     assert.ok(px[3] > 0, `alpha ${px}`);
@@ -14,7 +14,7 @@ module.exports = {
   },
   'las líneas negras quedan encima del color': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
-    await page.tap(`[data-color="${YELLOW}"]`);
+    await page.tap(`[data-base="${YELLOW}"]`);
     await page.tap('[data-size="2"]');
     const { linea, zona } = await h.puntos(page);
     await h.stroke(page, [linea[0] - 30, linea[1]], [linea[0] + 30, linea[1]]);
@@ -27,7 +27,7 @@ module.exports = {
   'cubeta rellena el cuerpo': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
     await page.tap('[data-tool="bucket"]');
-    await page.tap(`[data-color="${BLUE}"]`);
+    await page.tap(`[data-base="${BLUE}"]`);
     const { zona } = await h.puntos(page);
     await h.tap(page, ...zona);
     assert.deepEqual(await h.colorPixel(page, ...zona), [0x1e, 0x63, 0xd6, 255]);

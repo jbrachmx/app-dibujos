@@ -47,7 +47,11 @@ function puntos(page) {
     }
     const tmp = new Uint8ClampedArray(W * W * 4);
     for (let y = 400; y < 900; y += 37) for (let x = 300; x < 800; x += 37) {
-      if (walls[y * W + x]) continue;
+      let limpio = true;
+      for (let dy = -6; dy <= 6 && limpio; dy++) for (let dx = -6; dx <= 6; dx++) {
+        if (d[((y + dy) * W + x + dx) * 4 + 3] > 0) { limpio = false; break; }
+      }
+      if (!limpio) continue;
       const n = floodFill(tmp, walls, W, W, x, y, [1, 1, 1, 255]);
       if (n > 5000 && n < 200000) return { linea, zona: [x, y] };
     }

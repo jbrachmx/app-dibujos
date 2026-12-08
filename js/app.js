@@ -168,6 +168,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => guardar(false));
 
 async function salirDePintar() {
+  desarmarBorrar();
   await guardar(true);
   abierto = null;
   delete document.body.dataset.ready;
@@ -188,21 +189,59 @@ async function abrirDibujo(perfil, id, yo) {
   document.body.dataset.ready = id;
 }
 
-// Paleta (12 crayones)
-const palette = paint.querySelector('.palette');
-for (const { base } of PALETTE) {
+// ---------- Paleta: 12 colores base y los 3 tonos del elegido ----------
+const bases = paint.querySelector('.bases');
+const tonos = paint.querySelector('.tonos');
+const boton = (attrs, color) => {
   const b = document.createElement('button');
-  b.dataset.color = base;
-  b.style.setProperty('--c', base);
-  b.setAttribute('aria-label', base);
-  palette.appendChild(b);
-}
+  Object.assign(b.dataset, attrs);
+  b.style.setProperty('--c', color);
+  b.setAttribute('aria-label', color);
+  return b;
+};
+for (const { base } of PALETTE) bases.append(boton({ base }, base));
+for (let i = 0; i < 3; i++) tonos.append(boton({ color: '' }, '#fff'));
 
 function select(groupAttr, value) {
   paint.querySelectorAll(`[data-${groupAttr}]`).forEach(b =>
     b.classList.toggle('on', b.dataset[groupAttr] === String(value)));
 }
 const syncTool = () => select('tool', painter.tool);
+
+function elegirColor(c) {
+  painter.setColor(c);
+  select('color', c);
+  paint.style.setProperty('--tinta', c);
+  syncTool();
+}
+function elegirBase(base) {
+  const { tonos: t } = PALETTE.find(p => p.base === base);
+  tonos.querySelectorAll('button').forEach((b, i) => {
+    b.dataset.color = t[i];
+    b.style.setProperty('--c', t[i]);
+    b.setAttribute('aria-label', t[i]);
+  });
+  select('base', base);
+  elegirColor(base);
+}
+
+// Borrar todo: el primer toque arma el botón 3 s; el segundo, dentro de ese tiempo, borra.
+const ARMADO_MS = 3000;
+let desarmar = null;
+function borrarTodo(b) {
+  if (b.classList.contains('armado')) {
+    clearTimeout(desarmar);
+    b.classList.remove('armado');
+    painter.clearAll();
+    return;
+  }
+  b.classList.add('armado');
+  desarmar = setTimeout(() => b.classList.remove('armado'), ARMADO_MS);
+}
+function desarmarBorrar() {
+  clearTimeout(desarmar);
+  paint.querySelector('[data-action="borrar-todo"]').classList.remove('armado');
+}
 
 // Los botones responden al tocar (pointerdown): más inmediato para niñas pequeñas
 // y no depende del "click", que Chrome a veces omite tras un trazo.
@@ -211,16 +250,19 @@ paint.addEventListener('pointerdown', (e) => {
   if (!b) return;
   e.preventDefault();
   vibrar();
-  if (b.dataset.color) { painter.setColor(b.dataset.color); select('color', b.dataset.color); syncTool(); }
+  const a = b.dataset.action;
+  if (a !== 'borrar-todo') desarmarBorrar();
+  if (b.dataset.base) elegirBase(b.dataset.base);
+  else if (b.dataset.color) elegirColor(b.dataset.color);
   else if (b.dataset.tool) { painter.setTool(b.dataset.tool); syncTool(); }
   else if (b.dataset.size) { painter.setSize(Number(b.dataset.size)); select('size', b.dataset.size); }
-  else if (b.dataset.action === 'undo') painter.undo();
-  else if (b.dataset.action === 'home') subir();
+  else if (a === 'undo') painter.undo();
+  else if (a === 'borrar-todo') borrarTodo(b);
+  else if (a === 'home') subir();
 });
 
-select('color', PALETTE[0].base);
+elegirBase(PALETTE[0].base);
 select('size', 1);
-syncTool();
 
 // ---------- Inicio ----------
 // La app instalada abre en "./": ¿Quién pinta?

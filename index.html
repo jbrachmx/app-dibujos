@@ -59,7 +59,7 @@
         <svg viewBox="0 0 48 48"><path d="M18 12 L8 21 L18 30" fill="none"/><path d="M9 21 H28 C36 21 40 26 40 31 C40 37 35 40 29 40 H20" fill="none"/></svg>
       </button>
       <button data-tool="crayon" aria-label="crayón">
-        <svg viewBox="0 0 48 48"><path d="M12 36 L30 10 L38 16 L20 42 L10 44 Z" fill="#e53935"/><path d="M12 36 L20 42" fill="none"/></svg>
+        <svg viewBox="0 0 48 48"><path d="M12 36 L30 10 L38 16 L20 42 L10 44 Z" style="fill: var(--tinta)"/><path d="M12 36 L20 42" fill="none"/></svg>
       </button>
       <button data-tool="rainbow" aria-label="arcoíris">
         <svg viewBox="0 0 48 48" stroke-width="5"><path d="M6 36 A18 18 0 0 1 42 36" stroke="#e53935" fill="none"/><path d="M12 36 A12 12 0 0 1 36 36" stroke="#fdd835" fill="none"/><path d="M18 36 A6 6 0 0 1 30 36" stroke="#1e63d6" fill="none"/></svg>
@@ -69,6 +69,9 @@
       </button>
       <button data-tool="eraser" aria-label="borrador">
         <svg viewBox="0 0 48 48"><path d="M8 30 L26 12 L40 26 L26 40 H16 Z" fill="#f8bbd0"/><path d="M17 21 L31 35" fill="none"/><path d="M26 40 H42" fill="none"/></svg>
+      </button>
+      <button data-action="borrar-todo" aria-label="borrar todo">
+        <svg viewBox="0 0 48 48"><path d="M12 6 H30 L38 14 V42 H12 Z" fill="#fff"/><path d="M30 6 V14 H38" fill="none"/><path d="M19 22 L31 34 M31 22 L19 34" stroke="#e53935" fill="none"/></svg>
       </button>
       <button data-size="0" aria-label="fino"><span class="dot" style="--d:8px"></span></button>
       <button data-size="1" aria-label="medio"><span class="dot" style="--d:16px"></span></button>
@@ -80,7 +83,10 @@
         <canvas class="lines" width="1024" height="1024"></canvas>
       </div>
     </div>
-    <div class="palette"></div>
+    <div class="palette">
+      <div class="bases"></div>
+      <div class="tonos"></div>
+    </div>
   </section>
 
   <script type="module" src="js/app.js"></script>

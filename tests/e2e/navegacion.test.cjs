@@ -35,7 +35,7 @@ function saturacion(page, id) {
 
 async function rellenar(page) {
   await page.tap('[data-tool="bucket"]');
-  await page.tap(`[data-color="${BLUE}"]`);
+  await page.tap(`[data-base="${BLUE}"]`);
   const { zona } = await h.puntos(page);
   await h.tap(page, ...zona);
   return zona;
