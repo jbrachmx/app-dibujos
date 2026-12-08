@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head><body>
+<div id="out"></div>
+<script type="module">
+  import { DRAWINGS } from '../../js/drawings.js';
+  import { rasterizeWalls } from '../../js/mask.js';
+  import { floodFill } from '../../js/fill.js';
+  window.DRAWINGS = DRAWINGS;
+  window.check = async (id) => {
+    const d = DRAWINGS.find(d => d.id === id);
+    const walls = await rasterizeWalls(d.svg, 1024);
+    const color = new Uint8ClampedArray(1024 * 1024 * 4);
+    return floodFill(color, walls, 1024, 1024, d.testPoint[0], d.testPoint[1], [255, 0, 0, 255]);
+  };
+  window.show = (id) => { document.getElementById('out').innerHTML = DRAWINGS.find(d => d.id === id).svg; };
+  window.ready = true;
+</script>
+<style>body{margin:0;background:#fff} #out svg{width:100vh;height:100vh;display:block}</style>
+</body></html>
