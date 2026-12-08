@@ -1,0 +1,118 @@
+// Lienzo para colorear: capa de color abajo, contorno negro encima.
+import { floodFill } from './fill.js';
+import { createHistory } from './history.js';
+import { PALETTE, rainbowColor } from './colors.js';
+import { rasterizeWalls, renderLineArt } from './mask.js';
+import { drawCrayonSegment, eraseSegment } from './brush.js';
+
+export const SIZE = 1024;
+const RADII = [10, 22, 40];
+const RAINBOW_LENGTH = 1500; // px de trazo para recorrer todo el arcoíris
+
+const hexToRgba = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).concat(255);
+
+export function createPainter(container) {
+  const colorCanvas = container.querySelector('canvas.color');
+  const linesCanvas = container.querySelector('canvas.lines');
+  const ctx = colorCanvas.getContext('2d', { willReadFrequently: true });
+  const linesCtx = linesCanvas.getContext('2d');
+  const history = createHistory(10);
+  const cache = new Map();
+  const listeners = [];
+
+  let drawing = null, walls = null;
+  let tool = 'crayon', color = PALETTE[0], size = 1;
+  let active = null; // { id, last, travelled }
+
+  const changed = () => listeners.forEach(cb => cb());
+  const snapshot = () => ctx.getImageData(0, 0, SIZE, SIZE);
+
+  function toCanvas(e) {
+    const r = colorCanvas.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * SIZE, y: ((e.clientY - r.top) / r.height) * SIZE };
+  }
+
+  function paintTo(p) {
+    const radius = RADII[size];
+    if (tool === 'eraser') return eraseSegment(ctx, active.last, p, radius * 1.4);
+    let c = color;
+    if (tool === 'rainbow') {
+      active.travelled += Math.hypot(p.x - active.last.x, p.y - active.last.y);
+      c = rainbowColor(active.travelled / RAINBOW_LENGTH);
+    }
+    drawCrayonSegment(ctx, active.last, p, c, radius);
+  }
+
+  function bucket(p) {
+    const img = snapshot();
+    const before = new ImageData(new Uint8ClampedArray(img.data), SIZE, SIZE);
+    if (floodFill(img.data, walls, SIZE, SIZE, p.x, p.y, hexToRgba(color)) === 0) return;
+    history.push(before);
+    ctx.putImageData(img, 0, 0);
+    changed();
+  }
+
+  function onDown(e) {
+    if (!drawing || active) return; // solo el primer dedo
+    e.preventDefault();
+    const p = toCanvas(e);
+    if (tool === 'bucket') return bucket(p);
+    container.setPointerCapture?.(e.pointerId);
+    history.push(snapshot());
+    active = { id: e.pointerId, last: p, travelled: 0 };
+    paintTo(p);
+  }
+  function onMove(e) {
+    if (!active || e.pointerId !== active.id) return;
+    e.preventDefault();
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of (events.length ? events : [e])) {
+      const p = toCanvas(ev);
+      paintTo(p);
+      active.last = p;
+    }
+  }
+  function onUp(e) {
+    if (!active || e.pointerId !== active.id) return;
+    active = null;
+    changed();
+  }
+
+  container.addEventListener('pointerdown', onDown);
+  container.addEventListener('pointermove', onMove);
+  container.addEventListener('pointerup', onUp);
+  container.addEventListener('pointercancel', onUp);
+
+  async function artFor(d) {
+    if (!cache.has(d.id)) {
+      cache.set(d.id, Promise.all([renderLineArt(d.svg, SIZE), rasterizeWalls(d.svg, SIZE)]));
+    }
+    return cache.get(d.id);
+  }
+
+  return {
+    async open(d, savedImage = null) {
+      const [lines, w] = await artFor(d);
+      drawing = d; walls = w; active = null;
+      history.clear();
+      linesCtx.clearRect(0, 0, SIZE, SIZE);
+      linesCtx.drawImage(lines, 0, 0);
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      if (savedImage) ctx.drawImage(savedImage, 0, 0, SIZE, SIZE);
+    },
+    async close() { active = null; drawing = null; },
+    get drawing() { return drawing; },
+    getColorCanvas: () => colorCanvas,
+    setTool(t) { tool = t; },
+    setColor(c) { color = c; if (tool === 'eraser' || tool === 'rainbow') tool = 'crayon'; },
+    setSize(s) { size = s; },
+    get tool() { return tool; },
+    undo() {
+      const prev = history.undo();
+      if (!prev) return;
+      ctx.putImageData(prev, 0, 0);
+      changed();
+    },
+    onChange(cb) { listeners.push(cb); },
+  };
+}

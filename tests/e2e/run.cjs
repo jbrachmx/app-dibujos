@@ -5,6 +5,12 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 
+// Aproximación a un Galaxy S20 en horizontal (el celular más chico soportado).
+const GALAXY = {
+  ...devices['Galaxy S9+ landscape'],
+  viewport: { width: 800, height: 360 },
+  deviceScaleFactor: 3,
+};
 const ROOT = path.resolve(__dirname, '../..');
 const filter = process.argv[2] || '';
 
@@ -33,7 +39,8 @@ async function waitUp(url) {
       const tests = require(path.join(__dirname, f));
       for (const [name, fn] of Object.entries(tests)) {
         if (filter && !(`${f} ${name}`).includes(filter)) continue;
-        const context = await browser.newContext({ ...devices['Galaxy S9+ landscape'] });
+        const context = await browser.newContext(GALAXY);
+        context.setDefaultTimeout(8000);
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
