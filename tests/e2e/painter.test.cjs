@@ -37,6 +37,24 @@ module.exports = {
     await h.tap(page, ...LINE);
     assert.equal(await h.colorAlphaSum(page), 0);
   },
+  'cubeta con dos dedos o la palma no rellena nada': async ({ page, baseUrl }) => {
+    await h.openDrawing(page, baseUrl);
+    await page.tap('[data-tool="bucket"]');
+    await h.touchDrag(page, [
+      { id: 1, pts: [BODY, BODY] },
+      { id: 2, pts: [[900, 950], [900, 950]] },
+    ], 2);
+    assert.equal(await h.colorAlphaSum(page), 0);
+  },
+  'en Chrome sin instalar (horizontal, pantalla baja) se ven todos los botones': async ({ page, baseUrl }) => {
+    await page.setViewportSize({ width: 800, height: 300 });
+    await h.openDrawing(page, baseUrl);
+    const out = await page.evaluate(() => [...document.querySelectorAll('#paint button')]
+      .map(b => b.getBoundingClientRect())
+      .filter(r => r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth)
+      .map(r => [r.top, r.bottom]));
+    assert.deepEqual(out, []);
+  },
   'deshacer quita el trazo y no falla sin historial': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
     await h.stroke(page, [420, 520], [600, 520]);

@@ -53,17 +53,22 @@ export function createPainter(container) {
   }
 
   function onDown(e) {
-    if (!drawing || active) return; // solo el primer dedo
+    if (!drawing) return;
+    if (active) { active.multi = true; return; } // solo el primer dedo
     e.preventDefault();
     const p = toCanvas(e);
-    if (tool === 'bucket') return bucket(p);
+    if (tool === 'bucket') {
+      // Se rellena al levantar el dedo, y solo si no hubo otro dedo o la palma.
+      active = { id: e.pointerId, bucket: p, multi: false };
+      return;
+    }
     container.setPointerCapture?.(e.pointerId);
     history.push(snapshot());
     active = { id: e.pointerId, last: p, travelled: 0 };
     paintTo(p);
   }
   function onMove(e) {
-    if (!active || e.pointerId !== active.id) return;
+    if (!active || active.bucket || e.pointerId !== active.id) return;
     e.preventDefault();
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     for (const ev of (events.length ? events : [e])) {
@@ -74,7 +79,12 @@ export function createPainter(container) {
   }
   function onUp(e) {
     if (!active || e.pointerId !== active.id) return;
+    const done = active;
     active = null;
+    if (done.bucket) {
+      if (e.type === 'pointerup' && !done.multi) bucket(done.bucket);
+      return;
+    }
     changed();
   }
 
@@ -100,7 +110,12 @@ export function createPainter(container) {
       ctx.clearRect(0, 0, SIZE, SIZE);
       if (savedImage) ctx.drawImage(savedImage, 0, 0, SIZE, SIZE);
     },
-    async close() { active = null; drawing = null; },
+    async close() {
+      active = null; drawing = null;
+      history.clear();
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      linesCtx.clearRect(0, 0, SIZE, SIZE);
+    },
     get drawing() { return drawing; },
     getColorCanvas: () => colorCanvas,
     setTool(t) { tool = t; },

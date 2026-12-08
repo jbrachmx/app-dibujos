@@ -2,7 +2,8 @@
   --bg: #fff3d9;
   --ink: #3b2a1a;
   --gap: 6px;
-  --btn: clamp(64px, calc((100dvh - 16px - 4 * var(--gap)) / 5), 76px);
+  /* 64px desde 360px de alto; en pantallas más bajas (Chrome sin instalar) se achican. */
+  --btn: clamp(44px, calc((100dvh - 16px - 4 * var(--gap)) / 5), 76px);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

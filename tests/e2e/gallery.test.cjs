@@ -72,6 +72,33 @@ module.exports = {
     await page.waitForSelector('body[data-ready="unicornio"]');
     assert.ok((await h.colorPixel(page, 510, 520))[3] > 0, 'trazo guardado');
   },
+  'al abrir otro dibujo no se ven los colores del anterior': async ({ page, baseUrl }) => {
+    await openGallery(page, baseUrl);
+    await pick(page, 'unicornio');
+    await fillBody(page);
+    await page.tap('[data-action="home"]');
+    await page.waitForSelector('#gallery:not([hidden])');
+    await page.evaluate(() => {
+      const paint = document.getElementById('paint');
+      new MutationObserver((_, obs) => {
+        if (paint.hidden) return;
+        obs.disconnect();
+        const c = paint.querySelector('canvas.color');
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i];
+        window.__alphaAlMostrar = s;
+      }).observe(paint, { attributes: true });
+    });
+    await pick(page, 'pez');
+    assert.equal(await page.evaluate(() => window.__alphaAlMostrar), 0);
+  },
+  'pide al celular no borrar los dibujos guardados': async ({ page, baseUrl }) => {
+    await page.addInitScript(() => {
+      if (navigator.storage) navigator.storage.persist = async () => { window.__persist = true; return true; };
+    });
+    await openGallery(page, baseUrl);
+    await page.waitForFunction(() => window.__persist === true, null, { timeout: 3000 });
+  },
   'el gesto atrás vuelve a la galería sin salir de la app': async ({ page, baseUrl }) => {
     await openGallery(page, baseUrl);
     await pick(page, 'perrito');

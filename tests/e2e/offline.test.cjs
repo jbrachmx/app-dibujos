@@ -13,6 +13,10 @@ module.exports = {
     const missing = needed.filter(f => !listed.has(f));
     assert.deepEqual(missing, []);
   },
+  'la instalación pide archivos frescos a la red y no al caché HTTP': async () => {
+    const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    assert.match(sw, /cache:\s*'reload'/);
+  },
   'funciona sin internet después de abrirla una vez': async ({ page, context, baseUrl }) => {
     await page.goto(`${baseUrl}/`);
     await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });

@@ -114,5 +114,8 @@ function route() {
 window.addEventListener('hashchange', route);
 route();
 
+// Pide al celular que no borre los dibujos guardados aunque falte espacio.
+navigator.storage?.persist?.();
+
 // Funciona sin internet una vez abierta.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');

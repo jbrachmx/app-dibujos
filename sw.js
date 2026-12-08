@@ -1,7 +1,7 @@
 // Guarda la app en el celular para que funcione sin internet.
 // IMPORTANTE: al publicar cambios, sube el número de CACHE para que el
 // celular descargue la versión nueva.
-const CACHE = 'dibujos-v1';
+const CACHE = 'dibujos-v2';
 const FILES = [
   './',
   './index.html',
@@ -22,7 +22,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
