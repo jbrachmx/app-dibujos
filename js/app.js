@@ -113,3 +113,6 @@ function route() {
 
 window.addEventListener('hashchange', route);
 route();
+
+// Funciona sin internet una vez abierta.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
