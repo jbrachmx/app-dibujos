@@ -79,13 +79,16 @@ export function borrarPerfil(id) {
   }).then(() => {});
 }
 
-export async function guardarColor(perfil, dibujo, pixels, { comprimir = false } = {}) {
+// `vigente()` (opcional) se consulta justo antes de escribir: si devuelve false
+// es que ya hay un guardado más nuevo y este se descarta.
+export async function guardarColor(perfil, dibujo, pixels, { comprimir = false, vigente } = {}) {
   let valor = pixels;
   if (comprimir && typeof CompressionStream === 'function') {
     const gz = await new Response(
       new Blob([pixels.data]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
     valor = { w: pixels.width, h: pixels.height, gz };
   }
+  if (vigente && !vigente()) return;
   await tx(['colores'], 'readwrite', s => s.put(valor, clave(perfil, dibujo)));
 }
 

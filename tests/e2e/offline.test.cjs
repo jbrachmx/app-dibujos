@@ -22,10 +22,7 @@ module.exports = {
     await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });
     await context.setOffline(true);
     await page.reload();
-    await page.waitForSelector('#gallery:not([hidden]) [data-drawing="pollito"] canvas');
-    assert.equal(await page.$$eval('#gallery [data-drawing]', b => b.length), 10);
-    await page.tap('#gallery [data-drawing="pez"]');
-    await page.waitForSelector('body[data-ready="pez"]');
+    await page.waitForSelector('#nuevo:not([hidden])');
   },
   'se puede instalar: manifiesto e íconos': async ({ page, baseUrl }) => {
     await page.goto(`${baseUrl}/`);

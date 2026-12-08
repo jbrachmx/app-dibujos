@@ -2,7 +2,7 @@
 import { floodFill } from './fill.js';
 import { createHistory } from './history.js';
 import { PALETTE, rainbowColor } from './colors.js';
-import { rasterizeWalls, renderLineArt } from './mask.js';
+import { cargarLineas } from './mask.js';
 import { drawCrayonSegment, eraseSegment } from './brush.js';
 
 export const SIZE = 1024;
@@ -21,7 +21,7 @@ export function createPainter(container) {
   const listeners = [];
 
   let drawing = null, walls = null;
-  let tool = 'crayon', color = PALETTE[0], size = 1;
+  let tool = 'crayon', color = PALETTE[0].base, size = 1;
   let active = null; // { id, last, travelled }
 
   const changed = () => listeners.forEach(cb => cb());
@@ -93,22 +93,26 @@ export function createPainter(container) {
   container.addEventListener('pointerup', onUp);
   container.addEventListener('pointercancel', onUp);
 
-  async function artFor(d) {
-    if (!cache.has(d.id)) {
-      cache.set(d.id, Promise.all([renderLineArt(d.svg, SIZE), rasterizeWalls(d.svg, SIZE)]));
-    }
-    return cache.get(d.id);
+  // Guarda las líneas de los últimos dibujos abiertos (cada uno ocupa ~5 MB).
+  function artFor(d) {
+    let p = cache.get(d.id);
+    if (p) cache.delete(d.id);
+    else p = cargarLineas(d.lineas, SIZE).catch(e => { cache.delete(d.id); throw e; });
+    cache.set(d.id, p);
+    while (cache.size > 3) cache.delete(cache.keys().next().value);
+    return p;
   }
 
   return {
-    async open(d, savedImage = null) {
-      const [lines, w] = await artFor(d);
-      drawing = d; walls = w; active = null;
+    // dibujo: { id, lineas: url }; guardado: ImageData de SIZE×SIZE o null.
+    async open(d, guardado = null) {
+      const { lineas, paredes } = await artFor(d);
+      drawing = d; walls = paredes; active = null;
       history.clear();
       linesCtx.clearRect(0, 0, SIZE, SIZE);
-      linesCtx.drawImage(lines, 0, 0);
+      linesCtx.drawImage(lineas, 0, 0);
       ctx.clearRect(0, 0, SIZE, SIZE);
-      if (savedImage) ctx.drawImage(savedImage, 0, 0, SIZE, SIZE);
+      if (guardado) ctx.putImageData(guardado, 0, 0);
     },
     async close() {
       active = null; drawing = null;
@@ -118,6 +122,7 @@ export function createPainter(container) {
     },
     get drawing() { return drawing; },
     getColorCanvas: () => colorCanvas,
+    getLinesCanvas: () => linesCanvas,
     setTool(t) { tool = t; },
     setColor(c) { color = c; if (tool === 'eraser' || tool === 'rainbow') tool = 'crayon'; },
     setSize(s) { size = s; },

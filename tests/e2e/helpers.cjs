@@ -1,9 +1,58 @@
 // Utilidades para manejar la app con "dedos" simulados.
-const ID = 'unicornio';
+const ID = 'mar-3';
 
+// Crea un niño desde la portada y devuelve su id.
+async function crearPerfil(page, baseUrl, nombre = 'Sofía', avatar = 'gatito') {
+  if (!page.url().startsWith(baseUrl)) await page.goto(`${baseUrl}/index.html`);
+  await page.waitForSelector('#perfiles:not([hidden]), #nuevo:not([hidden])');
+  if (await page.isHidden('#nuevo')) await page.tap('[data-action="nuevo"]');
+  await page.fill('#nuevo input[name="nombre"]', nombre);
+  await page.tap(`[data-avatar="${avatar}"]`);
+  const antes = await page.$$eval('[data-perfil]', l => l.map(e => e.dataset.perfil));
+  await page.tap('[data-action="crear"]');
+  const h = await page.waitForFunction((antes) => {
+    const n = [...document.querySelectorAll('#perfiles:not([hidden]) [data-perfil]')]
+      .map(e => e.dataset.perfil).find(id => !antes.includes(id));
+    return n || false;
+  }, antes);
+  return h.jsonValue();
+}
+
+async function abrirDibujo(page, baseUrl, perfil, id) {
+  const d = id.replace(/-\d+$/, '');
+  await page.goto(`${baseUrl}/index.html#/n/${perfil}/${d}/${id}`);
+  await page.waitForSelector(`body[data-ready="${id}"]`, { state: 'attached' });
+}
+
+// Crea un niño y abre el dibujo `id` para colorear.
 async function openDrawing(page, baseUrl, id = ID) {
-  await page.goto(`${baseUrl}/index.html#${id}`);
-  await page.waitForSelector(`body[data-ready="${id}"]`);
+  const perfil = await crearPerfil(page, baseUrl);
+  await abrirDibujo(page, baseUrl, perfil, id);
+  return perfil;
+}
+
+// Puntos del dibujo abierto: `linea` (centro del primer tramo de línea de 5 px o más en la fila central)
+// y `zona` (punto de una zona pintable de más de 5000 px).
+function puntos(page) {
+  return page.evaluate(async () => {
+    const { floodFill } = await import('/js/fill.js');
+    const c = document.querySelector('#paint canvas.lines');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const W = c.width, walls = new Uint8Array(W * W);
+    for (let i = 0; i < walls.length; i++) walls[i] = d[i * 4 + 3] > 128 ? 1 : 0;
+    let linea = null;
+    for (let x = 0, run = 0; x < W && !linea; x++) {
+      run = walls[512 * W + x] ? run + 1 : 0;
+      if (run >= 5 && !walls[512 * W + x + 1]) linea = [x - Math.floor(run / 2), 512];
+    }
+    const tmp = new Uint8ClampedArray(W * W * 4);
+    for (let y = 400; y < 900; y += 37) for (let x = 300; x < 800; x += 37) {
+      if (walls[y * W + x]) continue;
+      const n = floodFill(tmp, walls, W, W, x, y, [1, 1, 1, 255]);
+      if (n > 5000 && n < 200000) return { linea, zona: [x, y] };
+    }
+    return { linea, zona: null };
+  });
 }
 
 // Convierte coordenadas del dibujo (0..1024) a coordenadas de pantalla.
@@ -83,4 +132,4 @@ async function screenPixel(page, x, y) {
 
 const lum = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b;
 
-module.exports = { ID, openDrawing, toScreen, touchDrag, stroke, tap, colorPixel, colorAlphaSum, screenPixel, lum };
+module.exports = { ID, crearPerfil, abrirDibujo, openDrawing, puntos, toScreen, touchDrag, stroke, tap, colorPixel, colorAlphaSum, screenPixel, lum };

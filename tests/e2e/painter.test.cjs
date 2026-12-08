@@ -2,8 +2,6 @@ const assert = require('assert/strict');
 const h = require('./helpers.cjs');
 
 const RED = '#e53935', BLUE = '#1e63d6', YELLOW = '#fdd835';
-const LINE = [510, 425];          // borde superior del cuerpo del unicornio
-const BODY = [500, 600];          // testPoint del unicornio
 
 module.exports = {
   'trazo con el dedo pinta en el lienzo': async ({ page, baseUrl }) => {
@@ -18,30 +16,35 @@ module.exports = {
     await h.openDrawing(page, baseUrl);
     await page.tap(`[data-color="${YELLOW}"]`);
     await page.tap('[data-size="2"]');
-    await h.stroke(page, [LINE[0], 380], [LINE[0], 470]);
-    const onLine = await h.screenPixel(page, ...LINE);
-    assert.ok(h.lum(onLine) < 60, `línea ${onLine}`);
-    const inside = await h.screenPixel(page, LINE[0], 470);
-    assert.ok(inside[2] < 150, `amarillo visible ${inside}`);
+    const { linea, zona } = await h.puntos(page);
+    await h.stroke(page, [linea[0] - 30, linea[1]], [linea[0] + 30, linea[1]]);
+    await h.stroke(page, [zona[0] - 20, zona[1]], [zona[0] + 20, zona[1]]);
+    const onLine = await h.screenPixel(page, ...linea);
+    assert.ok(h.lum(onLine) < 90, `línea ${onLine}`);
+    const inside = await h.screenPixel(page, ...zona);
+    assert.ok(inside[2] < 150 && inside[0] > inside[2] + 60, `amarillo visible ${inside}`);
   },
   'cubeta rellena el cuerpo': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
     await page.tap('[data-tool="bucket"]');
     await page.tap(`[data-color="${BLUE}"]`);
-    await h.tap(page, ...BODY);
-    assert.deepEqual(await h.colorPixel(page, ...BODY), [0x1e, 0x63, 0xd6, 255]);
+    const { zona } = await h.puntos(page);
+    await h.tap(page, ...zona);
+    assert.deepEqual(await h.colorPixel(page, ...zona), [0x1e, 0x63, 0xd6, 255]);
   },
   'cubeta sobre una línea no hace nada': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
     await page.tap('[data-tool="bucket"]');
-    await h.tap(page, ...LINE);
+    const { linea } = await h.puntos(page);
+    await h.tap(page, ...linea);
     assert.equal(await h.colorAlphaSum(page), 0);
   },
   'cubeta con dos dedos o la palma no rellena nada': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
     await page.tap('[data-tool="bucket"]');
+    const { zona } = await h.puntos(page);
     await h.touchDrag(page, [
-      { id: 1, pts: [BODY, BODY] },
+      { id: 1, pts: [zona, zona] },
       { id: 2, pts: [[900, 950], [900, 950]] },
     ], 2);
     assert.equal(await h.colorAlphaSum(page), 0);

@@ -1,48 +1,200 @@
-import { DRAWINGS } from './drawings.js';
+import { DIBUJOS, avatarUrl } from './catalogo.js';
 import { PALETTE } from './colors.js';
 import { createPainter } from './painter.js';
-import { renderGallery } from './gallery.js';
-import { saveColor, loadColor } from './storage.js';
+import { parseRuta, hashRuta } from './rutas.js';
+import * as S from './storage.js';
+import { pantallaPerfiles, pantallaNuevo, pantallaCategorias, pantallaDibujos, alTocar, vibrar } from './pantallas.js';
 
-const gallery = document.getElementById('gallery');
-const paint = document.getElementById('paint');
+const $ = (id) => document.getElementById(id);
+const secciones = ['perfiles', 'nuevo', 'categorias', 'dibujos', 'paint'].map($);
+const paint = $('paint');
 const painter = createPainter(paint.querySelector('.sheet'));
-const thumbs = renderGallery(gallery, (id) => pickDrawing(id));
 
-// ---- Guardado automático ----
-let dirty = false, saveTimer = null;
-painter.onChange(() => {
-  dirty = true;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 500);
-});
-async function saveNow() {
-  clearTimeout(saveTimer);
-  const d = painter.drawing;
-  if (!d || !dirty) return;
-  dirty = false;
-  // Se guardan los píxeles tal cual (sin convertir a PNG): es casi instantáneo,
-  // así no se pierde nada si Android cierra la app justo después de pintar.
-  const c = painter.getColorCanvas();
-  const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height);
-  await saveColor(d.id, pixels);
-  thumbs.refresh(d.id, pixels);
+function mostrarSeccion(id) {
+  for (const s of secciones) s.hidden = s.id !== id;
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
-window.addEventListener('pagehide', saveNow);
 
 // Sin menús, zoom ni selección al dejar el dedo presionado.
 for (const ev of ['contextmenu', 'gesturestart', 'dblclick']) {
   document.addEventListener(ev, e => e.preventDefault());
 }
 
-// Paleta de crayones
+// ---------- Navegación ----------
+let mostrado = null;     // clave de lo que está en pantalla
+let turno = 0;           // descarta renders viejos si llega otro
+
+const padre = (r) => (
+  r.vista === 'colorear' ? { vista: 'dibujos', perfil: r.perfil, categoria: r.categoria }
+  : r.vista === 'dibujos' ? { vista: 'categorias', perfil: r.perfil }
+  : { vista: 'perfiles' });
+
+function ir(ruta) {
+  history.pushState({ desde: location.hash }, '', hashRuta(ruta));
+  render();
+}
+
+// Sube un nivel. Si llegamos desde ahí, es "atrás" del historial (como el gesto de Android).
+function subir() {
+  const arriba = hashRuta(padre(parseRuta(location.hash)));
+  if (history.state?.desde === arriba) history.back();
+  else { history.replaceState(null, '', arriba); render(); }
+}
+
+async function render() {
+  const yo = ++turno;
+  let ruta = parseRuta(location.hash);
+  const nuevo = ruta.vista === 'perfiles' && history.state?.nuevo === true;
+  if (hashRuta(ruta) + (nuevo ? '+nuevo' : '') === mostrado) return;
+
+  if (abierto && ruta.vista !== 'colorear') await salirDePintar();
+  const perfiles = await S.listarPerfiles();
+  if (yo !== turno) return;
+
+  const perfil = perfiles.find(p => p.id === ruta.perfil);
+  if (ruta.vista !== 'perfiles' && !perfil) ruta = { vista: 'perfiles' };
+  if (hashRuta(ruta) !== location.hash) history.replaceState(history.state, '', hashRuta(ruta));
+  mostrado = hashRuta(ruta) + (nuevo ? '+nuevo' : '');
+
+  if (ruta.vista === 'perfiles') {
+    if (nuevo || perfiles.length === 0) {
+      vNuevo.mostrar(perfiles, perfiles.length > 0);
+      mostrarSeccion('nuevo');
+    } else {
+      $('borrar').hidden = true;
+      vPerfiles.mostrar(perfiles, perfiles.length < S.MAX_PERFILES);
+      mostrarSeccion('perfiles');
+    }
+  } else if (ruta.vista === 'categorias') {
+    vCategorias.mostrar(perfil);
+    mostrarSeccion('categorias');
+  } else if (ruta.vista === 'dibujos') {
+    await vDibujos.mostrar(perfil, ruta.categoria);
+    if (yo === turno) mostrarSeccion('dibujos');
+  } else {
+    await abrirDibujo(perfil, ruta.dibujo, yo);
+  }
+}
+
+window.addEventListener('popstate', render);
+window.addEventListener('hashchange', render);
+
+// ---------- ¿Quién pinta? y nuevo niño ----------
+let porBorrar = null;
+const vPerfiles = pantallaPerfiles($('perfiles'), {
+  onAbrir: (p) => ir({ vista: 'categorias', perfil: p.id }),
+  onNuevo: () => { history.pushState({ nuevo: true }, '', '#/'); render(); },
+  onBorrar: (p) => {
+    porBorrar = p;
+    const caja = $('borrar');
+    caja.querySelector('img').src = avatarUrl(p.avatar);
+    caja.style.setProperty('--c', p.color);
+    caja.hidden = false;
+  },
+});
+alTocar($('borrar'), '[data-action="no-borrar"]', () => { porBorrar = null; $('borrar').hidden = true; });
+alTocar($('borrar'), '[data-action="confirmar-borrar"]', async () => {
+  const p = porBorrar;
+  porBorrar = null;
+  $('borrar').hidden = true;
+  if (!p) return;
+  await S.borrarPerfil(p.id);
+  mostrado = null;
+  render();
+});
+
+const vNuevo = pantallaNuevo($('nuevo'), {
+  onCancelar: () => { if (history.state?.nuevo) history.back(); },
+  onCrear: async (datos) => {
+    try {
+      await S.crearPerfil(datos);
+    } catch {
+      return;
+    }
+    if (history.state?.nuevo) history.back();
+    else { mostrado = null; render(); }
+  },
+});
+
+const vCategorias = pantallaCategorias($('categorias'), {
+  onElegir: (c) => ir({ vista: 'dibujos', perfil: parseRuta(location.hash).perfil, categoria: c }),
+  onAtras: subir,
+});
+
+const vDibujos = pantallaDibujos($('dibujos'), {
+  onElegir: (d) => ir({ ...parseRuta(location.hash), vista: 'colorear', dibujo: d }),
+  onAtras: subir,
+  miniatura: S.cargarMiniatura,
+});
+
+// ---------- Colorear ----------
+let abierto = null;      // { perfil, dibujo } que está en el lienzo
+let sucio = false, temporizador = null, version = 0;
+
+painter.onChange(() => {
+  sucio = true;
+  clearTimeout(temporizador);
+  temporizador = setTimeout(() => guardar(true), 500);
+});
+
+// Miniatura de 256 px: color + líneas sobre blanco.
+function miniatura() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.drawImage(painter.getColorCanvas(), 0, 0, 256, 256);
+  ctx.drawImage(painter.getLinesCanvas(), 0, 0, 256, 256);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+
+// Guarda el color del dibujo abierto. Al salir de la app no se comprime,
+// para que quede escrito lo antes posible.
+async function guardar(comprimir) {
+  clearTimeout(temporizador);
+  if (!abierto || !sucio) return;
+  sucio = false;
+  const { perfil, dibujo } = abierto;
+  const yo = ++version;
+  const vigente = () => yo === version;
+  const c = painter.getColorCanvas();
+  const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  const mini = miniatura();
+  await S.guardarColor(perfil, dibujo, pixels, { comprimir, vigente });
+  const png = await mini;
+  if (png && vigente()) await S.guardarMiniatura(perfil, dibujo, png);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardar(false); });
+window.addEventListener('pagehide', () => guardar(false));
+
+async function salirDePintar() {
+  await guardar(true);
+  abierto = null;
+  delete document.body.dataset.ready;
+  await painter.close();
+}
+
+async function abrirDibujo(perfil, id, yo) {
+  delete document.body.dataset.ready;
+  if (abierto) await salirDePintar();
+  const guardado = await S.cargarColor(perfil.id, id);
+  if (yo !== turno) return;
+  await painter.open(DIBUJOS[id], guardado);
+  if (yo !== turno) { await painter.close(); return; }
+  abierto = { perfil: perfil.id, dibujo: id };
+  sucio = false;
+  paint.querySelector('[data-action="home"] img').src = avatarUrl(perfil.avatar);
+  mostrarSeccion('paint');
+  document.body.dataset.ready = id;
+}
+
+// Paleta (12 crayones)
 const palette = paint.querySelector('.palette');
-for (const c of PALETTE) {
+for (const { base } of PALETTE) {
   const b = document.createElement('button');
-  b.dataset.color = c;
-  b.style.setProperty('--c', c);
-  b.setAttribute('aria-label', c);
+  b.dataset.color = base;
+  b.style.setProperty('--c', base);
+  b.setAttribute('aria-label', base);
   palette.appendChild(b);
 }
 
@@ -50,9 +202,7 @@ function select(groupAttr, value) {
   paint.querySelectorAll(`[data-${groupAttr}]`).forEach(b =>
     b.classList.toggle('on', b.dataset[groupAttr] === String(value)));
 }
-function syncTool() {
-  select('tool', painter.tool);
-}
+const syncTool = () => select('tool', painter.tool);
 
 // Los botones responden al tocar (pointerdown): más inmediato para niñas pequeñas
 // y no depende del "click", que Chrome a veces omite tras un trazo.
@@ -60,62 +210,25 @@ paint.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   e.preventDefault();
+  vibrar();
   if (b.dataset.color) { painter.setColor(b.dataset.color); select('color', b.dataset.color); syncTool(); }
   else if (b.dataset.tool) { painter.setTool(b.dataset.tool); syncTool(); }
   else if (b.dataset.size) { painter.setSize(Number(b.dataset.size)); select('size', b.dataset.size); }
   else if (b.dataset.action === 'undo') painter.undo();
-  else if (b.dataset.action === 'home') goHome();
+  else if (b.dataset.action === 'home') subir();
 });
 
-select('color', PALETTE[0]);
+select('color', PALETTE[0].base);
 select('size', 1);
 syncTool();
 
-async function openDrawing(id) {
-  const d = DRAWINGS.find(d => d.id === id);
-  if (!d) return showGallery();
-  delete document.body.dataset.ready;
-  gallery.hidden = true;
-  paint.hidden = false;
-  await saveNow();
-  const saved = await loadColor(id);
-  await painter.open(d, saved ? await createImageBitmap(saved) : null);
-  dirty = false;
-  document.body.dataset.ready = id;
-}
-
-async function showGallery() {
-  await saveNow();
-  await painter.close();
-  paint.hidden = true;
-  gallery.hidden = false;
-  delete document.body.dataset.ready;
-}
-
-// true cuando el dibujo se abrió desde la galería (hay una entrada para volver).
-let openedFromGallery = false;
-export function pickDrawing(id) {
-  openedFromGallery = true;
-  location.hash = id;
-}
-
-async function goHome() {
-  await saveNow();
-  if (openedFromGallery) { openedFromGallery = false; history.back(); return; }
-  history.replaceState(null, '', location.pathname + location.search);
-  showGallery();
-}
-
-function route() {
-  const id = decodeURIComponent(location.hash.slice(1));
-  if (id) openDrawing(id); else { openedFromGallery = false; showGallery(); }
-}
-
-window.addEventListener('hashchange', route);
-route();
+// ---------- Inicio ----------
+// La app instalada abre en "./": ¿Quién pinta?
+if (!location.hash) history.replaceState(null, '', '#/');
+render();
 
 // Pide al celular que no borre los dibujos guardados aunque falte espacio.
-navigator.storage?.persist?.();
+S.persistir();
 
 // Funciona sin internet una vez abierta.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');

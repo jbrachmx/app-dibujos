@@ -4,6 +4,9 @@
   --gap: 6px;
   /* 64px desde 360px de alto; en pantallas más bajas (Chrome sin instalar) se achican. */
   --btn: clamp(44px, calc((100dvh - 16px - 4 * var(--gap)) / 5), 76px);
+  --pastel-0: #ffd6e0; --pastel-1: #d6ecff; --pastel-2: #dff5d0;
+  --pastel-3: #fff1c2; --pastel-4: #e8dcff; --pastel-5: #ffe1cc;
+  --sombra: 0 4px 0 rgba(59,42,26,.12), 0 6px 16px rgba(59,42,26,.10);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -13,7 +16,7 @@ html, body {
   touch-action: none; overscroll-behavior: none;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  font-family: system-ui, sans-serif;
+  font-family: system-ui, sans-serif; color: var(--ink);
 }
 button {
   width: var(--btn); height: var(--btn);
@@ -60,16 +63,112 @@ button:active { transform: scale(.94); }
   }
 }
 
-/* ---- Galería ---- */
-#gallery {
-  height: 100dvh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 14px; padding: 14px; align-content: start;
-  padding-left: max(14px, env(safe-area-inset-left));
-  padding-right: max(14px, env(safe-area-inset-right));
+/* ---- Pantallas de listas ---- */
+#perfiles, #nuevo, #categorias, #dibujos {
+  height: 100dvh; display: flex; flex-direction: column;
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+           max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
-#gallery .thumb {
-  width: auto; height: auto; aspect-ratio: 1; padding: 6px; border-radius: 24px;
-  touch-action: pan-y;
+.tarjeta {
+  width: auto; height: auto; padding: 8px; border-radius: 28px; border: 0;
+  background: var(--c, #fff); box-shadow: var(--sombra);
+  transition: transform .12s;
 }
-#gallery .thumb canvas { width: 100%; height: 100%; display: block; border-radius: 18px; }
+.tarjeta img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 22px; background: #fff; }
+
+/* ¿Quién pinta? */
+.logo {
+  margin: 0 0 6px; text-align: center; font-weight: 900; letter-spacing: 1px;
+  font-size: clamp(34px, 9vmin, 64px); line-height: 1.1;
+  text-shadow: 0 3px 0 rgba(59,42,26,.15);
+}
+.logo span:nth-child(1) { color: #e53935; } .logo span:nth-child(2) { color: #fb8c00; }
+.logo span:nth-child(3) { color: #f2b705; } .logo span:nth-child(4) { color: #2e9e48; }
+.logo span:nth-child(5) { color: #1e63d6; } .logo span:nth-child(6) { color: #8e44c9; }
+.logo span:nth-child(7) { color: #f06bb5; }
+.tarjetas {
+  flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center;
+  gap: clamp(10px, 3vmin, 24px);
+  --t: clamp(100px, min(calc(100dvh - 150px), calc((100vw - 120px) / 4)), 220px);
+}
+.tarjetas .tarjeta {
+  position: relative; width: var(--t); display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.tarjetas .cara { width: calc(var(--t) - 28px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #fff; display: grid; place-items: center; }
+.tarjetas .cara img { border-radius: 0; }
+.tarjetas .nombre { font-size: clamp(16px, 4.2vmin, 24px); font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tarjetas .agregar { background: rgba(255,255,255,.6); box-shadow: none; border: 4px dashed #d8c3a0; align-self: stretch; justify-content: center; }
+.tarjetas .agregar .cara { background: transparent; }
+.tarjetas .agregar svg { width: 60%; height: 60%; stroke: #c9a56b; stroke-width: 5; stroke-linecap: round; }
+/* Anillo que se llena al mantener presionado para borrar. */
+.tarjeta.presionando { transform: scale(.96); }
+.tarjeta.presionando::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 32px; pointer-events: none;
+  border: 6px solid #e53935; clip-path: inset(0 100% 0 0);
+  animation: llenar 1.5s linear forwards;
+}
+@keyframes llenar { to { clip-path: inset(0 0 0 0); } }
+
+.velo { position: fixed; inset: 0; background: rgba(59,42,26,.45); display: grid; place-items: center; z-index: 5; }
+.caja { background: #fff; border-radius: 32px; padding: 18px 22px; display: flex; gap: 22px; align-items: center; box-shadow: var(--sombra); }
+.tachado { position: relative; width: clamp(96px, 30vmin, 150px); aspect-ratio: 1; border-radius: 50%; background: var(--c); overflow: hidden; }
+.tachado img { width: 100%; height: 100%; object-fit: cover; opacity: .7; }
+.tachado::after { content: ''; position: absolute; left: -10%; right: -10%; top: 46%; height: 10%; background: #e53935; transform: rotate(-35deg); border-radius: 8px; }
+.botones { display: flex; gap: 14px; }
+button.si, button.no { width: 84px; height: 84px; border-radius: 26px; }
+button.si { background: #8bd17c; } button.no { background: #eee; }
+button.si.peligro { background: #ff8a80; }
+button.si svg, button.no svg { stroke-width: 6; }
+
+/* Nuevo niño */
+#nuevo { gap: 12px; justify-content: center; }
+#nuevo .fila { display: flex; gap: 12px; align-items: center; justify-content: center; }
+#nuevo input {
+  flex: 1; max-width: 420px; min-width: 0; height: 72px; border-radius: 24px; border: 4px solid #e8d6b5;
+  padding: 0 20px; font: inherit; font-size: 28px; font-weight: 800; color: var(--ink); background: #fff;
+  user-select: text; -webkit-user-select: text; outline: none;
+}
+#nuevo input:focus { border-color: #ffb74d; }
+#nuevo.falta input { animation: temblar .4s; border-color: #e53935; }
+@keyframes temblar { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.avatares {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; align-self: center;
+  width: min(100%, calc((100dvh - 130px) * 8));
+}
+.avatares button { width: 100%; height: auto; aspect-ratio: 1; padding: 4px; border-radius: 50%; overflow: hidden; }
+.avatares button img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.avatares button.on { border-color: #ff7043; background: #ffe0b2; }
+
+/* Categorías y dibujos */
+#categorias header, #dibujos header { display: flex; flex: none; }
+button.yo { background: var(--yo, #fff); padding: 4px; border-radius: 50%; overflow: hidden; }
+button.yo img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+#paint button.yo { background: #fff; }
+.rejilla {
+  flex: 1; min-height: 0; display: grid; gap: clamp(10px, 2.5vmin, 18px);
+  justify-content: center; align-content: center;
+  --cols: 3; --filas: 2;
+  --t: min(calc((100vw - 40px) / var(--cols) - 16px), calc((100dvh - var(--btn) - 40px) / var(--filas) - 16px));
+  grid-template-columns: repeat(var(--cols), var(--t));
+  overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
+}
+.rejilla .tarjeta { width: var(--t); aspect-ratio: 1; touch-action: pan-y; }
+.rejilla .tarjeta:active { transform: scale(.95); }
+#dibujos .rejilla { --cols: 5; --filas: 1; }
+#dibujos .tarjeta { background: var(--yo, #fff); }
+#categorias header, #dibujos header { margin-bottom: 4px; }
+@media (orientation: landscape) {
+  /* El botón del niño va en la esquina y la rejilla usa todo el alto. */
+  #categorias header, #dibujos header { position: absolute; margin: 0; }
+  #dibujos .rejilla { --cols: 3; --filas: 2; }
+  .rejilla { --t: min(calc((100vw - 2 * var(--btn) - 60px) / var(--cols) - 16px), calc((100dvh - 30px) / var(--filas) - 16px)); }
+}
+
+@media (orientation: portrait) {
+  .avatares { grid-template-columns: repeat(4, 1fr); width: 100%; }
+  #nuevo { justify-content: flex-start; padding-top: 40px; }
+  .tarjetas { --t: clamp(100px, calc((100vw - 70px) / 2), 200px); }
+  #categorias .rejilla { --cols: 2; --filas: 3; }
+  #dibujos .rejilla { --cols: 2; --filas: 3; align-content: start; }
+  .caja { flex-direction: column; }
+}

@@ -11,13 +11,14 @@ const FILES = [
   './assets/icon-512.png',
   './js/app.js',
   './js/brush.js',
+  './js/catalogo.js',
   './js/colors.js',
-  './js/drawings.js',
   './js/fill.js',
-  './js/gallery.js',
   './js/history.js',
   './js/mask.js',
   './js/painter.js',
+  './js/pantallas.js',
+  './js/rutas.js',
   './js/storage.js',
 ];
 
