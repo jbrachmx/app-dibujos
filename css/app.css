@@ -1,3 +1,8 @@
+@font-face {
+  font-family: 'Nunito';
+  src: url('../assets/fuentes/nunito.woff2') format('woff2');
+  font-weight: 200 1000; font-display: swap;
+}
 :root {
   --bg: #fff3d9;
   --ink: #3b2a1a;
@@ -16,9 +21,10 @@ html, body {
   touch-action: none; overscroll-behavior: none;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  font-family: system-ui, sans-serif; color: var(--ink);
+  font-family: 'Nunito', system-ui, sans-serif; color: var(--ink);
 }
 button {
+  font: inherit; color: inherit;
   width: var(--btn); height: var(--btn);
   border: 4px solid transparent; border-radius: 20px;
   background: #fff; padding: 6px;

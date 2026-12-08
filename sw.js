@@ -1,7 +1,8 @@
 // Guarda la app en el celular para que funcione sin internet.
 // IMPORTANTE: al publicar cambios, sube el número de CACHE para que el
 // celular descargue la versión nueva.
-const CACHE = 'dibujos-v2';
+importScripts('./sw-archivos.js'); // dibujos, miniaturas, avatares y catálogo (lo genera tools/preparar_dibujos.py)
+const CACHE = 'colorin-v1';
 const FILES = [
   './',
   './index.html',
@@ -9,9 +10,10 @@ const FILES = [
   './css/app.css',
   './assets/icon-192.png',
   './assets/icon-512.png',
+  './assets/fuentes/nunito.woff2',
+  './sw-archivos.js',
   './js/app.js',
   './js/brush.js',
-  './js/catalogo.js',
   './js/colors.js',
   './js/fill.js',
   './js/history.js',
@@ -23,7 +25,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll([...FILES, ...self.ARCHIVOS_DIBUJOS].map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
