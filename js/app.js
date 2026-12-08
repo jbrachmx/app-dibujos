@@ -1,10 +1,35 @@
 import { DRAWINGS } from './drawings.js';
 import { PALETTE } from './colors.js';
 import { createPainter } from './painter.js';
+import { renderGallery } from './gallery.js';
+import { saveColor, loadColor } from './storage.js';
 
 const gallery = document.getElementById('gallery');
 const paint = document.getElementById('paint');
 const painter = createPainter(paint.querySelector('.sheet'));
+const thumbs = renderGallery(gallery, (id) => pickDrawing(id));
+
+// ---- Guardado automático ----
+let dirty = false, saveTimer = null;
+painter.onChange(() => {
+  dirty = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 500);
+});
+async function saveNow() {
+  clearTimeout(saveTimer);
+  const d = painter.drawing;
+  if (!d || !dirty) return;
+  dirty = false;
+  // Se guardan los píxeles tal cual (sin convertir a PNG): es casi instantáneo,
+  // así no se pierde nada si Android cierra la app justo después de pintar.
+  const c = painter.getColorCanvas();
+  const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  await saveColor(d.id, pixels);
+  thumbs.refresh(d.id, pixels);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+window.addEventListener('pagehide', saveNow);
 
 // Sin menús, zoom ni selección al dejar el dedo presionado.
 for (const ev of ['contextmenu', 'gesturestart', 'dblclick']) {
@@ -52,11 +77,15 @@ async function openDrawing(id) {
   delete document.body.dataset.ready;
   gallery.hidden = true;
   paint.hidden = false;
-  await painter.open(d);
+  await saveNow();
+  const saved = await loadColor(id);
+  await painter.open(d, saved ? await createImageBitmap(saved) : null);
+  dirty = false;
   document.body.dataset.ready = id;
 }
 
 async function showGallery() {
+  await saveNow();
   await painter.close();
   paint.hidden = true;
   gallery.hidden = false;
@@ -70,7 +99,8 @@ export function pickDrawing(id) {
   location.hash = id;
 }
 
-function goHome() {
+async function goHome() {
+  await saveNow();
   if (openedFromGallery) { openedFromGallery = false; history.back(); return; }
   history.replaceState(null, '', location.pathname + location.search);
   showGallery();
