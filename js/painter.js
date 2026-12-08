@@ -4,10 +4,12 @@ import { createHistory } from './history.js';
 import { PALETTE, rainbowColor } from './colors.js';
 import { cargarLineas } from './mask.js';
 import { drawCrayonSegment, eraseSegment } from './brush.js';
+import { VISTA_INICIAL, limitar, pellizco } from './zoom.js';
 
 export const SIZE = 1024;
 const RADII = [10, 22, 40];
 const RAINBOW_LENGTH = 1500; // px de trazo para recorrer todo el arcoíris
+const MOVIMIENTO = 10;       // px CSS que debe moverse un dedo para que cuente como pellizco
 
 const hexToRgba = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).concat(255);
 
@@ -19,10 +21,24 @@ export function createPainter(container) {
   const history = createHistory(10);
   const cache = new Map();
   const listeners = [];
+  const alZoom = [];
+  const capa = container.querySelector('.capa');
 
   let drawing = null, walls = null;
   let tool = 'crayon', color = PALETTE[0].base, size = 1;
-  let active = null; // { id, last, travelled }
+  let active = null; // primer dedo: { id, last, travelled } o { id, bucket, multi }
+  // Gesto de dos dedos: { ids, a0 (puntos de la hoja), pantalla0, v0, moviendo }.
+  // Mientras haya dedos en la hoja tras un gesto, no se pinta.
+  let gesto = null;
+  const dedos = new Map(); // pointerId -> {x, y} en px de pantalla
+  let vista = { ...VISTA_INICIAL };
+
+  function aplicarVista(animar = false) {
+    capa.classList.toggle('animar', animar);
+    capa.style.transform = vista.s === 1 ? '' : `translate(${vista.x * 100}%, ${vista.y * 100}%) scale(${vista.s})`;
+    container.dataset.zoom = vista.s.toFixed(2);
+    alZoom.forEach(cb => cb(vista));
+  }
 
   const changed = () => listeners.forEach(cb => cb());
   const snapshot = () => ctx.getImageData(0, 0, SIZE, SIZE);
@@ -33,7 +49,7 @@ export function createPainter(container) {
   }
 
   function paintTo(p) {
-    const radius = RADII[size];
+    const radius = RADII[size] / vista.s; // se ve igual de grueso en pantalla
     if (tool === 'eraser') return eraseSegment(ctx, active.last, p, radius * 1.4);
     let c = color;
     if (tool === 'rainbow') {
@@ -52,22 +68,62 @@ export function createPainter(container) {
     changed();
   }
 
+  // Punto de la hoja (fracciones 0..1, sin la transformación del zoom).
+  function enHoja(p) {
+    const r = container.getBoundingClientRect();
+    return { x: (p.x - r.left) / r.width, y: (p.y - r.top) / r.height };
+  }
+
+  function empezarGesto() {
+    // Si el primer dedo estaba pintando, ese trazo se deshace.
+    if (active && !active.bucket) {
+      const prev = history.undo();
+      if (prev) ctx.putImageData(prev, 0, 0);
+    }
+    active = null;
+    const ids = [...dedos.keys()].slice(0, 2);
+    const pantalla0 = ids.map(id => ({ ...dedos.get(id) }));
+    gesto = { ids, pantalla0, a0: pantalla0.map(enHoja), v0: { ...vista }, moviendo: false };
+  }
+
   function onDown(e) {
-    if (!drawing) return;
-    if (active) { active.multi = true; return; } // solo el primer dedo
+    if (!drawing || e.target.closest('button')) return;
     e.preventDefault();
+    container.setPointerCapture?.(e.pointerId);
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesto) return;                                   // tercer dedo o más: se ignora
+    if (dedos.size === 2) {
+      if (active?.bucket) { active.multi = true; active = null; }
+      empezarGesto();
+      return;
+    }
+    if (dedos.size > 1) return;
     const p = toCanvas(e);
     if (tool === 'bucket') {
       // Se rellena al levantar el dedo, y solo si no hubo otro dedo o la palma.
       active = { id: e.pointerId, bucket: p, multi: false };
       return;
     }
-    container.setPointerCapture?.(e.pointerId);
     history.push(snapshot());
     active = { id: e.pointerId, last: p, travelled: 0 };
     paintTo(p);
   }
   function onMove(e) {
+    if (!dedos.has(e.pointerId)) return;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesto) {
+      e.preventDefault();
+      if (!gesto.ids.includes(e.pointerId)) return;
+      const ahora = gesto.ids.map(id => dedos.get(id));
+      if (!gesto.moviendo) {
+        gesto.moviendo = ahora.some((p, i) =>
+          Math.hypot(p.x - gesto.pantalla0[i].x, p.y - gesto.pantalla0[i].y) > MOVIMIENTO);
+        if (!gesto.moviendo) return;
+      }
+      vista = pellizco(gesto.v0, gesto.a0, ahora.map(enHoja));
+      aplicarVista();
+      return;
+    }
     if (!active || active.bucket || e.pointerId !== active.id) return;
     e.preventDefault();
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
@@ -78,6 +134,11 @@ export function createPainter(container) {
     }
   }
   function onUp(e) {
+    if (!dedos.delete(e.pointerId)) return;
+    if (gesto) {
+      if (dedos.size === 0) gesto = null;               // hasta levantar todos, no se pinta
+      return;
+    }
     if (!active || e.pointerId !== active.id) return;
     const done = active;
     active = null;
@@ -107,7 +168,9 @@ export function createPainter(container) {
     // dibujo: { id, lineas: url }; guardado: ImageData de SIZE×SIZE o null.
     async open(d, guardado = null) {
       const { lineas, paredes } = await artFor(d);
-      drawing = d; walls = paredes; active = null;
+      drawing = d; walls = paredes; active = null; gesto = null; dedos.clear();
+      vista = { ...VISTA_INICIAL };
+      aplicarVista();
       history.clear();
       linesCtx.clearRect(0, 0, SIZE, SIZE);
       linesCtx.drawImage(lineas, 0, 0);
@@ -115,7 +178,7 @@ export function createPainter(container) {
       if (guardado) ctx.putImageData(guardado, 0, 0);
     },
     async close() {
-      active = null; drawing = null;
+      active = null; drawing = null; gesto = null; dedos.clear();
       history.clear();
       ctx.clearRect(0, 0, SIZE, SIZE);
       linesCtx.clearRect(0, 0, SIZE, SIZE);
@@ -127,6 +190,12 @@ export function createPainter(container) {
     setColor(c) { color = c; if (tool === 'eraser' || tool === 'rainbow') tool = 'crayon'; },
     setSize(s) { size = s; },
     get tool() { return tool; },
+    get zoom() { return { ...vista }; },
+    resetZoom({ animar = false } = {}) {
+      vista = { ...VISTA_INICIAL };
+      aplicarVista(animar);
+    },
+    onZoom(cb) { alZoom.push(cb); },
     // Deja la hoja en blanco; se puede deshacer.
     clearAll() {
       if (!drawing) return;

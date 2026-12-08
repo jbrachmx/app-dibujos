@@ -295,7 +295,11 @@ paint.addEventListener('pointerdown', (e) => {
   else if (a === 'undo') painter.undo();
   else if (a === 'borrar-todo') borrarTodo(b);
   else if (a === 'home') subir();
+  else if (a === 'restablecer-zoom') painter.resetZoom({ animar: true });
 });
+
+// El botón para quitar el zoom solo aparece con zoom.
+painter.onZoom(v => { paint.querySelector('[data-action="restablecer-zoom"]').hidden = v.s === 1; });
 
 elegirBase(PALETTE[0].base);
 select('size', 1);

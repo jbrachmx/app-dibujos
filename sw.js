@@ -2,7 +2,7 @@
 // IMPORTANTE: al publicar cambios, sube el número de CACHE para que el
 // celular descargue la versión nueva.
 importScripts('./sw-archivos.js'); // dibujos, miniaturas, avatares y catálogo (lo genera tools/preparar_dibujos.py)
-const CACHE = 'colorin-v1';
+const CACHE = 'colorin-v2';
 const FILES = [
   './',
   './index.html',
@@ -22,6 +22,7 @@ const FILES = [
   './js/pantallas.js',
   './js/rutas.js',
   './js/storage.js',
+  './js/zoom.js',
 ];
 
 self.addEventListener('install', (e) => {

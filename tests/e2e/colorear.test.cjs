@@ -53,7 +53,7 @@ module.exports = {
       await page.waitForTimeout(100);
       const r = await page.evaluate(() => {
         const s = document.querySelector('#paint .sheet').getBoundingClientRect();
-        const malos = [...document.querySelectorAll('#paint button')].map(b => ({ r: b.getBoundingClientRect(), k: b.dataset }))
+        const malos = [...document.querySelectorAll('#paint button:not([hidden])')].map(b => ({ r: b.getBoundingClientRect(), k: b.dataset }))
           .filter(({ r }) => r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth || r.width < 63.5 || r.height < 63.5)
           .map(({ r, k }) => `${JSON.stringify(k)} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}`);
         return { lado: s.width, malos };

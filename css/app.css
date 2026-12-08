@@ -67,7 +67,14 @@ button:active { transform: scale(.94); }
   background: #fff; border-radius: 14px; box-shadow: 0 3px 12px rgba(0,0,0,.14);
   overflow: hidden; touch-action: none;
 }
+.capa { position: absolute; inset: 0; transform-origin: 0 0; }
+.capa.animar { transition: transform .2s ease-out; }
 .sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Quitar zoom: dentro de la hoja, arriba a la izquierda; solo aparece con zoom. */
+[data-action="restablecer-zoom"] {
+  position: absolute; top: 6px; left: 6px; width: 64px; height: 64px; z-index: 2;
+  background: rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.25);
+}
 .sheet canvas.lines { pointer-events: none; }
 
 @media (orientation: portrait) {

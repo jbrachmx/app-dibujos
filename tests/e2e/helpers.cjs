@@ -134,6 +134,14 @@ async function screenPixel(page, x, y) {
   }, buf.toString('base64'));
 }
 
+// Dos dedos alrededor de `centro` (coordenadas del dibujo), separados en horizontal de `de` a `a`.
+const pellizcar = (page, [cx, cy], de, a) => touchDrag(page, [
+  { id: 1, pts: [[cx - de / 2, cy], [cx - a / 2, cy]] },
+  { id: 2, pts: [[cx + de / 2, cy], [cx + a / 2, cy]] },
+], 10);
+
+const zoom = (page) => page.$eval('#paint .sheet', s => parseFloat(s.dataset.zoom || '1'));
+
 const lum = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b;
 
-module.exports = { ID, crearPerfil, abrirDibujo, openDrawing, puntos, toScreen, touchDrag, stroke, tap, colorPixel, colorAlphaSum, screenPixel, lum };
+module.exports = { pellizcar, zoom, cdp, ID, crearPerfil, abrirDibujo, openDrawing, puntos, toScreen, touchDrag, stroke, tap, colorPixel, colorAlphaSum, screenPixel, lum };

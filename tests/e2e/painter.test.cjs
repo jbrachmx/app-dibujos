@@ -52,7 +52,7 @@ module.exports = {
   'en Chrome sin instalar (horizontal, pantalla baja) se ven todos los botones': async ({ page, baseUrl }) => {
     await page.setViewportSize({ width: 800, height: 300 });
     await h.openDrawing(page, baseUrl);
-    const out = await page.evaluate(() => [...document.querySelectorAll('#paint button')]
+    const out = await page.evaluate(() => [...document.querySelectorAll('#paint button:not([hidden])')]
       .map(b => b.getBoundingClientRect())
       .filter(r => r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth)
       .map(r => [r.top, r.bottom]));
@@ -68,15 +68,13 @@ module.exports = {
     await page.tap('[data-action="undo"]');
     assert.equal(await h.colorAlphaSum(page), 0);
   },
-  'dos dedos: solo pinta el primero': async ({ page, baseUrl }) => {
+  'dos dedos que se mueven no pintan': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
     await h.touchDrag(page, [
       { id: 1, pts: [[150, 300], [250, 300]] },
       { id: 2, pts: [[800, 850], [900, 850]] },
     ]);
-    assert.ok((await h.colorPixel(page, 200, 300))[3] > 0, 'primer dedo pinta');
-    assert.equal((await h.colorPixel(page, 850, 850))[3], 0, 'segundo dedo no pinta');
-    assert.equal((await h.colorPixel(page, 525, 575))[3], 0, 'sin raya entre dedos');
+    assert.equal(await h.colorAlphaSum(page), 0);
   },
   'girar el celular no pierde el dibujo': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
@@ -107,7 +105,7 @@ module.exports = {
   },
   'botones de al menos 64px y sin texto': async ({ page, baseUrl }) => {
     await h.openDrawing(page, baseUrl);
-    const bad = await page.evaluate(() => [...document.querySelectorAll('#paint button')]
+    const bad = await page.evaluate(() => [...document.querySelectorAll('#paint button:not([hidden])')]
       .map(b => ({ r: b.getBoundingClientRect(), t: b.innerText.trim(), k: b.outerHTML.slice(0, 60) }))
       .filter(x => x.r.width < 63.5 || x.r.height < 63.5 || x.t));
     assert.deepEqual(bad, []);

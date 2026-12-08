@@ -30,6 +30,9 @@ Para que no salgan de la app por accidente, puedes usar **Fijar aplicación**
 - **Borrar todo** (hoja con ✕): un toque lo pone rojo; un segundo toque en
   menos de 3 segundos deja la hoja en blanco. Se puede deshacer.
 - **Colores**: 12 colores; al elegir uno aparecen sus 3 tonos (claro, normal, oscuro).
+- **Zoom**: con dos dedos acerca, aleja y mueve el dibujo para pintar partes
+  pequeñas (un dedo siempre pinta). Con zoom aparece un botón con una lupa en la
+  esquina de la hoja que lo regresa al tamaño normal.
 - El botón con la cara del niño vuelve atrás. Todo se guarda solo.
 
 ## Agregar o cambiar dibujos
@@ -56,7 +59,7 @@ from a branch → main → /(root) → Save**. En un par de minutos queda en
 https://jbrachmx.github.io/app-dibujos/.
 
 Al cambiar archivos, sube el número de `CACHE` en `sw.js` (por ejemplo
-`colorin-v2`) para que los celulares descarguen la versión nueva. La verán la
+`colorin-v3`) para que los celulares descarguen la versión nueva. La verán la
 segunda vez que abran la app.
 
 ## Desarrollo
