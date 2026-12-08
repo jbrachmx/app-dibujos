@@ -149,4 +149,38 @@ module.exports = {
     assert.equal(await h.zoom(page), z);
     assert.equal(await h.colorAlphaSum(page), 0);
   },
+
+  async 'palma quieta mientras el otro dedo sigue moviéndose: no amplía'({ page, baseUrl }) {
+    await h.openDrawing(page, baseUrl);
+    const pasos = [];
+    for (let k = 0; k <= 5; k++) pasos.push([[1, 300 + k * 10, 400]]);
+    for (let k = 0; k <= 12; k++) pasos.push([[1, 350 - k * 15, 400 - k * 15], [2, 800, 800]]);
+    await toques(page, pasos);
+    assert.equal(await h.zoom(page), 1);
+    assert.equal(await h.colorAlphaSum(page), 0);
+  },
+
+  async 'un trazo cancelado no reaparece al reabrir el dibujo'({ page, baseUrl }) {
+    await h.openDrawing(page, baseUrl);
+    await h.stroke(page, [420, 520], [600, 520]);
+    const conA = await h.colorAlphaSum(page);
+    // Trazo B largo que empieza enseguida (el guardado de A se dispara a la mitad) y luego la palma.
+    const s = await h.cdp(page);
+    const pt = async (x, y) => { const p = await h.toScreen(page, x, y); return { id: 1, x: p.x, y: p.y }; };
+    await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await pt(200, 300)] });
+    for (let k = 1; k <= 20; k++) {
+      await s.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [await pt(200 + k * 30, 300)] });
+      await page.waitForTimeout(40);
+    }
+    const palma = await h.toScreen(page, 800, 850);
+    await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await pt(800, 300), { id: 2, x: palma.x, y: palma.y }] });
+    await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(50);
+    assert.equal(await h.colorAlphaSum(page), conA, 'en pantalla');
+    await page.tap('[data-action="home"]');
+    await page.waitForSelector('#dibujos:not([hidden])');
+    await page.tap(`[data-dibujo="${h.ID}"]`);
+    await page.waitForSelector(`body[data-ready="${h.ID}"]`, { state: 'attached' });
+    assert.equal(await h.colorAlphaSum(page), conA, 'al reabrir');
+  },
 };

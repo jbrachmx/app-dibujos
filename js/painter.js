@@ -9,7 +9,8 @@ import { VISTA_INICIAL, limitar, pellizco } from './zoom.js';
 export const SIZE = 1024;
 const RADII = [10, 22, 40];
 const RAINBOW_LENGTH = 1500; // px de trazo para recorrer todo el arcoíris
-const MOVIMIENTO = 10;       // px CSS que debe moverse un dedo para que cuente como pellizco
+const MOVIMIENTO = 10;       // px CSS que deben moverse los DOS dedos para que cuente como pellizco
+                             // (una palma quieta junto a un dedo que se mueve no amplía)
 
 const hexToRgba = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).concat(255);
 
@@ -79,6 +80,7 @@ export function createPainter(container) {
     if (active && !active.bucket) {
       const prev = history.undo();
       if (prev) ctx.putImageData(prev, 0, 0);
+      changed(); // por si un guardado alcanzó a guardar el trazo a medias
     }
     active = null;
     const ids = [...dedos.keys()].slice(0, 2);
@@ -115,8 +117,9 @@ export function createPainter(container) {
       e.preventDefault();
       if (!gesto.ids.includes(e.pointerId)) return;
       const ahora = gesto.ids.map(id => dedos.get(id));
+      if (ahora.some(p => !p)) return;                 // ya se levantó uno de los dos
       if (!gesto.moviendo) {
-        gesto.moviendo = ahora.some((p, i) =>
+        gesto.moviendo = ahora.every((p, i) =>
           Math.hypot(p.x - gesto.pantalla0[i].x, p.y - gesto.pantalla0[i].y) > MOVIMIENTO);
         if (!gesto.moviendo) return;
       }
